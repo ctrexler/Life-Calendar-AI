@@ -103,7 +103,7 @@ fun CategoryEditorSheet(
             ) {
                 CategoryColorPalette.forEach { argb ->
                     val selected = argb == colorArgb
-                    val color = Color(argb.toULong())
+                    val color = Color(argb)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -138,7 +138,7 @@ fun CategoryEditorSheet(
             ) {
                 CategoryIcon.entries.forEach { item ->
                     val selected = item == icon
-                    val accent = Color(colorArgb.toULong())
+                    val accent = Color(colorArgb)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = if (selected) accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),

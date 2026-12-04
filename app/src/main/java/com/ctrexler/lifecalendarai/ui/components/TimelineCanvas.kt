@@ -583,23 +583,6 @@ fun TimelineCanvas(
     }
 }
 
-private fun Modifier.verticalLayout(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(
-        constraints.copy(
-            minWidth = constraints.minHeight,
-            maxWidth = constraints.maxHeight,
-            minHeight = constraints.minWidth,
-            maxHeight = constraints.maxWidth,
-        ),
-    )
-    layout(placeable.height, placeable.width) {
-        placeable.place(
-            x = (placeable.height - placeable.width) / 2,
-            y = (placeable.width - placeable.height) / 2,
-        )
-    }
-}
-
 @Composable
 private fun TimelineEventCard(
     event: TimelineEvent,

@@ -300,7 +300,7 @@ fun TimelineCanvas(
                             if (abs(vy) > 80f) {
                                 activeMotionJob = scope.launch {
                                     var lastVal = 0f
-                                    AnimationState(initialValue = 0f).animateDecay(vy, decaySpec) {
+                                    AnimationState(initialValue = 0f, initialVelocity = vy).animateDecay(decaySpec) {
                                         val delta = value - lastVal
                                         lastVal = value
                                         val pixelsPerMillis = zoomAnim.value / TimeScale.MILLIS_PER_DAY

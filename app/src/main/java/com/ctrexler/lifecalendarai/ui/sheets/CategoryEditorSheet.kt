@@ -54,6 +54,9 @@ import com.ctrexler.lifecalendarai.model.TimelineCategory
 @Composable
 fun CategoryEditorSheet(
     initialCategory: TimelineCategory?,
+    topLevelCategories: List<TimelineCategory>,
+    initialParentId: String? = null,
+    hasChildren: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (TimelineCategory) -> Unit,
     onDelete: ((TimelineCategory) -> Unit)? = null,
@@ -63,6 +66,9 @@ fun CategoryEditorSheet(
         mutableLongStateOf(initialCategory?.colorArgb ?: CategoryColorPalette.first())
     }
     var icon by remember(initialCategory) { mutableStateOf(initialCategory?.icon ?: CategoryIcon.EVENT) }
+    var parentId by remember(initialCategory, initialParentId) {
+        mutableStateOf(initialCategory?.parentId ?: initialParentId)
+    }
     var showInAll by remember(initialCategory) {
         mutableStateOf(initialCategory?.settings?.showInAllTimeline ?: true)
     }
@@ -95,6 +101,53 @@ fun CategoryEditorSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            if (!hasChildren) {
+                val eligibleParents = topLevelCategories.filter { it.id != initialCategory?.id }
+                if (eligibleParents.isNotEmpty()) {
+                    Text("Parent Category (2-level hierarchy)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        val isTopLevel = parentId == null
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isTopLevel) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = if (isTopLevel) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { parentId = null },
+                        ) {
+                            Text(
+                                text = "None (Top-level)",
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            )
+                        }
+                        eligibleParents.forEach { parent ->
+                            val selected = parentId == parent.id
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) parent.color.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                border = if (selected) BorderStroke(1.5.dp, parent.color) else null,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { parentId = parent.id },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                ) {
+                                    Icon(parent.icon.vector, contentDescription = null, tint = parent.color, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(parent.name, style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             Text("Color", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             FlowRow(
@@ -212,6 +265,7 @@ fun CategoryEditorSheet(
                                     name = trimmed,
                                     colorArgb = colorArgb,
                                     icon = icon,
+                                    parentId = if (hasChildren) null else parentId,
                                     settings = CategoryDisplaySettings(
                                         showInAllTimeline = showInAll,
                                         defaultSpanMultiDay = defaultSpan,

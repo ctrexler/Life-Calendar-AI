@@ -39,6 +39,16 @@ class TimelineRepository(private val context: Context) {
         storageFile.writeText(json.toString(2))
     }
 
+    fun exportJson(snapshot: TimelineSnapshot): String {
+        return serializeSnapshot(snapshot).toString(2)
+    }
+
+    fun importJson(rawJson: String): Result<TimelineSnapshot> = runCatching {
+        val parsed = parseSnapshot(JSONObject(rawJson))
+        save(parsed)
+        parsed
+    }
+
     fun resetToSample(): TimelineSnapshot {
         val sample = createSampleSnapshot()
         save(sample)
@@ -64,6 +74,11 @@ class TimelineRepository(private val context: Context) {
                     put("name", cat.name)
                     put("colorArgb", cat.colorArgb)
                     put("icon", cat.icon.name)
+                    if (cat.parentId != null) {
+                        put("parentId", cat.parentId)
+                    } else {
+                        put("parentId", JSONObject.NULL)
+                    }
                     put(
                         "settings",
                         JSONObject().apply {
@@ -114,12 +129,14 @@ class TimelineRepository(private val context: Context) {
             val sObj = obj.optJSONObject("settings")
             val iconName = obj.optString("icon", CategoryIcon.EVENT.name)
             val icon = runCatching { CategoryIcon.valueOf(iconName) }.getOrDefault(CategoryIcon.EVENT)
+            val parentId = if (obj.isNull("parentId")) null else obj.optString("parentId", "").ifBlank { null }
             categories.add(
                 TimelineCategory(
                     id = obj.getString("id"),
                     name = obj.getString("name"),
                     colorArgb = obj.getLong("colorArgb"),
                     icon = icon,
+                    parentId = parentId,
                     settings = CategoryDisplaySettings(
                         showInAllTimeline = sObj?.optBoolean("showInAllTimeline", true) ?: true,
                         defaultSpanMultiDay = sObj?.optBoolean("defaultSpanMultiDay", false) ?: false,

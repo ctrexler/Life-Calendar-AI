@@ -24,7 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +37,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,9 +57,16 @@ fun CategoryStrip(
     eventCounts: Map<String, Int>,
     onSelectCategory: (String?) -> Unit,
     onEditCategory: (TimelineCategory) -> Unit,
-    onAddCategory: () -> Unit,
+    onAddCategory: (parentId: String?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val topLevelCategories = remember(categories) {
+        categories.filter { it.parentId == null }
+    }
+    val subCategoriesByParent = remember(categories) {
+        categories.filter { it.parentId != null }.groupBy { it.parentId!! }
+    }
+
     LazyRow(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -110,95 +125,200 @@ fun CategoryStrip(
             }
         }
 
-        items(categories, key = { it.id }) { category ->
-            val isSelected = selectedCategoryId == category.id
+        items(topLevelCategories, key = { it.id }) { category ->
+            val subcats = subCategoriesByParent[category.id].orEmpty()
+            val selectedSub = subcats.firstOrNull { it.id == selectedCategoryId }
+            val isParentOrChildSelected = selectedCategoryId == category.id || selectedSub != null
+            var dropdownExpanded by remember(category.id) { mutableStateOf(false) }
+
+            val activeColor = selectedSub?.color ?: category.color
             val scale by animateFloatAsState(
-                targetValue = if (isSelected) 1.04f else 1f,
+                targetValue = if (isParentOrChildSelected) 1.04f else 1f,
                 animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
                 label = "catScale_${category.id}",
             )
             val bgColor by animateColorAsState(
-                targetValue = if (isSelected) category.color else MaterialTheme.colorScheme.surface,
+                targetValue = if (isParentOrChildSelected) activeColor else MaterialTheme.colorScheme.surface,
                 label = "catBg_${category.id}",
             )
             val fgColor by animateColorAsState(
-                targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                targetValue = if (isParentOrChildSelected) Color.White else MaterialTheme.colorScheme.onSurface,
                 label = "catFg_${category.id}",
             )
-            val count = eventCounts[category.id] ?: 0
+            val totalCount = (eventCounts[category.id] ?: 0) + subcats.sumOf { eventCounts[it.id] ?: 0 }
 
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = bgColor,
-                border = if (isSelected) {
-                    null
-                } else {
-                    BorderStroke(1.dp, category.color.copy(alpha = 0.4f))
-                },
-                shadowElevation = if (isSelected) 4.dp else 0.dp,
-                modifier = Modifier
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-                    .clip(RoundedCornerShape(20.dp))
-                    .combinedClickable(
-                        onClick = {
-                            if (isSelected) onSelectCategory(null) else onSelectCategory(category.id)
-                        },
-                        onLongClick = { onEditCategory(category) },
-                    ),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(
-                        start = 12.dp,
-                        end = if (isSelected) 4.dp else 12.dp,
-                        top = 7.dp,
-                        bottom = 7.dp,
-                    ),
+            Box {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = bgColor,
+                    border = if (isParentOrChildSelected) {
+                        null
+                    } else {
+                        BorderStroke(1.dp, category.color.copy(alpha = 0.4f))
+                    },
+                    shadowElevation = if (isParentOrChildSelected) 4.dp else 0.dp,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                        .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
+                        .clip(RoundedCornerShape(20.dp))
+                        .combinedClickable(
+                            onClick = {
+                                if (subcats.isNotEmpty()) {
+                                    onSelectCategory(category.id)
+                                    dropdownExpanded = true
+                                } else {
+                                    if (selectedCategoryId == category.id) {
+                                        onSelectCategory(null)
+                                    } else {
+                                        onSelectCategory(category.id)
+                                    }
+                                }
+                            },
+                            onLongClick = { onEditCategory(selectedSub ?: category) },
+                        ),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isSelected) Color.White.copy(alpha = 0.9f) else category.color),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(
-                        imageVector = category.icon.vector,
-                        contentDescription = null,
-                        tint = if (isSelected) Color.White else category.color,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = category.name,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = fgColor,
-                    )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        text = count.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = fgColor.copy(alpha = 0.75f),
-                    )
-                    if (isSelected) {
-                        Spacer(Modifier.width(2.dp))
-                        IconButton(
-                            onClick = { onEditCategory(category) },
-                            modifier = Modifier.size(26.dp),
-                        ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(
+                            start = 12.dp,
+                            end = if (isParentOrChildSelected) 4.dp else 10.dp,
+                            top = 7.dp,
+                            bottom = 7.dp,
+                        ),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (isParentOrChildSelected) Color.White.copy(alpha = 0.9f) else category.color),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            imageVector = (selectedSub ?: category).icon.vector,
+                            contentDescription = null,
+                            tint = if (isParentOrChildSelected) Color.White else category.color,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (selectedSub != null) "${category.name} › ${selectedSub.name}" else category.name,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isParentOrChildSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = fgColor,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = totalCount.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = fgColor.copy(alpha = 0.75f),
+                        )
+                        if (subcats.isNotEmpty()) {
                             Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Category settings",
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
+                                imageVector = Icons.Rounded.ArrowDropDown,
+                                contentDescription = "Subcategories",
+                                tint = fgColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        if (isParentOrChildSelected) {
+                            IconButton(
+                                onClick = { dropdownExpanded = true },
+                                modifier = Modifier.size(26.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = "Category options",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = dropdownExpanded,
+                    onDismissRequest = { dropdownExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "All in ${category.name}",
+                                fontWeight = if (selectedCategoryId == category.id) FontWeight.Bold else FontWeight.Normal,
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(category.icon.vector, contentDescription = null, tint = category.color, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            if (selectedCategoryId == category.id) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            }
+                        },
+                        onClick = {
+                            onSelectCategory(category.id)
+                            dropdownExpanded = false
+                        },
+                    )
+
+                    if (subcats.isNotEmpty()) {
+                        HorizontalDivider()
+                        subcats.forEach { sub ->
+                            val subSelected = selectedCategoryId == sub.id
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "${sub.name} (${eventCounts[sub.id] ?: 0})",
+                                        fontWeight = if (subSelected) FontWeight.Bold else FontWeight.Normal,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(sub.icon.vector, contentDescription = null, tint = sub.color, modifier = Modifier.size(18.dp))
+                                },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (subSelected) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                dropdownExpanded = false
+                                                onEditCategory(sub)
+                                            },
+                                            modifier = Modifier.size(24.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Tune, contentDescription = "Edit subcategory", modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                },
+                                onClick = {
+                                    onSelectCategory(sub.id)
+                                    dropdownExpanded = false
+                                },
                             )
                         }
                     }
+
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Add subcategory") },
+                        leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            dropdownExpanded = false
+                            onAddCategory(category.id)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Edit ${category.name}") },
+                        leadingIcon = { Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        onClick = {
+                            dropdownExpanded = false
+                            onEditCategory(category)
+                        },
+                    )
                 }
             }
         }
@@ -209,7 +329,7 @@ fun CategoryStrip(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
-                    .combinedClickable(onClick = onAddCategory),
+                    .combinedClickable(onClick = { onAddCategory(null) }),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

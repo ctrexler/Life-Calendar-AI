@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -64,6 +65,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -383,7 +385,18 @@ fun TimelineCanvas(
             ticks.forEach { tick ->
                 val y = TimeScale.epochToY(tick.epochMillis, centerEpochMillis, pixelsPerDay, viewportHeightPx)
                 if (y in -40f..(viewportHeightPx + 40f)) {
-                    val ageLabel = TimeScale.formatAge(tick.epochMillis, birthDateEpochMillis, granularity)
+                    val showAgeOnTick = when (granularity) {
+                        ZoomGranularity.YEAR,
+                        ZoomGranularity.MONTH,
+                        ZoomGranularity.DAY -> true
+                        ZoomGranularity.HOUR,
+                        ZoomGranularity.MINUTE -> tick.subLabel != null
+                    }
+                    val ageLabel = if (showAgeOnTick) {
+                        TimeScale.formatAge(tick.epochMillis, birthDateEpochMillis, granularity)
+                    } else {
+                        null
+                    }
                     Column(
                         horizontalAlignment = Alignment.End,
                         modifier = Modifier
@@ -431,8 +444,11 @@ fun TimelineCanvas(
                 val xOffsetPx = axisWidthPx + with(density) {
                     (4.dp + (singleLaneWidthDp + laneGapDp) * span.lane).toPx()
                 }
-                val stickyLabelOffsetPx = (if (span.rawTopY < 16f) -span.rawTopY + 16f else 8f)
-                    .coerceIn(6f, (barHeightPx - with(density) { 44.dp.toPx() }).coerceAtLeast(6f))
+                val stickyLabelOffsetPx = (if (span.rawTopY < 16f) -span.rawTopY + 16f else 10f)
+                    .coerceIn(8f, (barHeightPx - with(density) { 48.dp.toPx() }).coerceAtLeast(8f))
+                val maxLabelHeightDp = with(density) {
+                    (barHeightPx - stickyLabelOffsetPx - 8f).coerceAtLeast(24f).toDp()
+                }
 
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -446,28 +462,33 @@ fun TimelineCanvas(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable { onEventClick(span.event) },
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .offset { IntOffset(0, stickyLabelOffsetPx.roundToInt()) }
+                                .height(maxLabelHeightDp)
+                                .verticalLayout()
+                                .rotate(-90f)
                                 .padding(horizontal = 4.dp),
                         ) {
+                            Text(
+                                text = span.event.title,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.width(4.dp))
                             Icon(
                                 imageVector = span.category.icon.vector,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = span.event.title,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.size(13.dp),
                             )
                         }
                     }
@@ -562,6 +583,23 @@ fun TimelineCanvas(
     }
 }
 
+private fun Modifier.verticalLayout(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minHeight,
+            maxWidth = constraints.maxHeight,
+            minHeight = constraints.minWidth,
+            maxHeight = constraints.maxWidth,
+        ),
+    )
+    layout(placeable.height, placeable.width) {
+        placeable.place(
+            x = (placeable.height - placeable.width) / 2,
+            y = (placeable.width - placeable.height) / 2,
+        )
+    }
+}
+
 @Composable
 private fun TimelineEventCard(
     event: TimelineEvent,
@@ -650,5 +688,22 @@ private fun TimelineEventCard(
                 }
             }
         }
+    }
+}
+
+private fun Modifier.verticalLayout(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        constraints.copy(
+            minWidth = constraints.minHeight,
+            maxWidth = constraints.maxHeight,
+            minHeight = constraints.minWidth,
+            maxHeight = constraints.maxWidth,
+        ),
+    )
+    layout(placeable.height, placeable.width) {
+        placeable.place(
+            x = (placeable.height - placeable.width) / 2,
+            y = (placeable.width - placeable.height) / 2,
+        )
     }
 }

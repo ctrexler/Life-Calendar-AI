@@ -59,6 +59,7 @@ data class TimelineCategory(
     val name: String,
     val colorArgb: Long,
     val icon: CategoryIcon = CategoryIcon.EVENT,
+    val parentId: String? = null,
     val settings: CategoryDisplaySettings = CategoryDisplaySettings(),
 ) {
     val color: Color get() = Color(colorArgb)

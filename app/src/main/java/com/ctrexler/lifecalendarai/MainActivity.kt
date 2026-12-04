@@ -89,6 +89,7 @@ private fun LifeCalendarApp() {
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
 
     var editingCategory by remember { mutableStateOf<TimelineCategory?>(null) }
+    var newCategoryParentId by remember { mutableStateOf<String?>(null) }
     var showCategorySheet by remember { mutableStateOf(false) }
 
     var editingEvent by remember { mutableStateOf<TimelineEvent?>(null) }
@@ -150,9 +151,13 @@ private fun LifeCalendarApp() {
     val eventCounts = remember(snapshot.events) {
         snapshot.events.groupingBy { it.categoryId }.eachCount()
     }
-    val visibleEvents = remember(snapshot.events, categoriesById, selectedCategoryId) {
+    val visibleEvents = remember(snapshot.events, snapshot.categories, categoriesById, selectedCategoryId) {
         if (selectedCategoryId != null) {
-            snapshot.events.filter { it.categoryId == selectedCategoryId }
+            val childIds = snapshot.categories
+                .filter { it.parentId == selectedCategoryId }
+                .map { it.id }
+                .toSet()
+            snapshot.events.filter { it.categoryId == selectedCategoryId || it.categoryId in childIds }
         } else {
             snapshot.events.filter { ev ->
                 categoriesById[ev.categoryId]?.settings?.showInAllTimeline == true
@@ -292,10 +297,12 @@ private fun LifeCalendarApp() {
                 onSelectCategory = { selectedCategoryId = it },
                 onEditCategory = { cat ->
                     editingCategory = cat
+                    newCategoryParentId = cat.parentId
                     showCategorySheet = true
                 },
-                onAddCategory = {
+                onAddCategory = { parentId ->
                     editingCategory = null
+                    newCategoryParentId = parentId
                     showCategorySheet = true
                 },
             )
@@ -324,8 +331,15 @@ private fun LifeCalendarApp() {
     }
 
     if (showCategorySheet) {
+        val topLevelCategories = remember(snapshot.categories) {
+            snapshot.categories.filter { it.parentId == null }
+        }
+        val hasChildren = editingCategory != null && snapshot.categories.any { it.parentId == editingCategory?.id }
         CategoryEditorSheet(
             initialCategory = editingCategory,
+            topLevelCategories = topLevelCategories,
+            initialParentId = newCategoryParentId,
+            hasChildren = hasChildren,
             onDismiss = { showCategorySheet = false },
             onSave = { saved ->
                 val exists = snapshot.categories.any { it.id == saved.id }
@@ -338,7 +352,9 @@ private fun LifeCalendarApp() {
                 showCategorySheet = false
             },
             onDelete = { toDelete ->
-                val remainingCats = snapshot.categories.filterNot { it.id == toDelete.id }
+                val remainingCats = snapshot.categories
+                    .filterNot { it.id == toDelete.id }
+                    .map { if (it.parentId == toDelete.id) it.copy(parentId = null) else it }
                 val remainingEvents = snapshot.events.filterNot { it.categoryId == toDelete.id }
                 if (selectedCategoryId == toDelete.id) selectedCategoryId = null
                 persist(snapshot.copy(categories = remainingCats, events = remainingEvents))
@@ -376,6 +392,14 @@ private fun LifeCalendarApp() {
             updateState = updateState,
             onSetBirthDate = { birthMillis ->
                 persist(snapshot.copy(userSettings = snapshot.userSettings.copy(birthDateEpochMillis = birthMillis)))
+            },
+            onExportJson = { repository.exportJson(snapshot) },
+            onImportJson = { raw ->
+                repository.importJson(raw).map { imported ->
+                    selectedCategoryId = null
+                    snapshot = imported
+                    "Imported ${imported.categories.size} categories & ${imported.events.size} events."
+                }
             },
             onCheckUpdates = { checkUpdates() },
             onInstallUpdate = { release -> downloadAndInstall(release) },
